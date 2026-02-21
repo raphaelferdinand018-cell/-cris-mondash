@@ -1,0 +1,997 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#07071a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="GD Clone">
+<link rel="manifest" href="manifest.json">
+<title>GEOMETRY DASH</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&display=swap');
+  *,*::before,*::after{margin:0;padding:0;box-sizing:border-box}
+  html,body{width:100%;height:100%;background:#07071a;overflow:hidden;touch-action:none;-webkit-tap-highlight-color:transparent;font-family:'Orbitron',sans-serif;user-select:none}
+
+  #app{display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;height:100%}
+
+  /* ── HUD ── */
+  #hud{display:flex;justify-content:space-between;align-items:center;width:100%;max-width:700px;padding:4px 12px}
+  #levelName{font-size:clamp(0.45rem,2.2vw,0.65rem);font-weight:700;letter-spacing:.2em;color:#fff;text-shadow:0 0 10px var(--lvlColor,#ff6b35)}
+  #pct{font-size:clamp(0.55rem,2.5vw,0.75rem);font-weight:900;color:#ffd700;text-shadow:0 0 10px #ffd700}
+
+  /* ── CANVAS ── */
+  #canvasWrap{position:relative;width:100%;max-width:700px}
+  canvas{display:block;width:100%;height:auto;border-radius:6px;box-shadow:0 0 30px rgba(255,107,53,.2)}
+
+  /* ── TAP ZONE ── */
+  #tapZone{position:absolute;inset:0;z-index:5;cursor:pointer}
+  .ripple{position:absolute;border-radius:50%;width:60px;height:60px;background:rgba(255,107,53,.3);transform:translate(-50%,-50%) scale(0);animation:rip .5s ease-out forwards;pointer-events:none;z-index:6}
+  @keyframes rip{to{transform:translate(-50%,-50%) scale(3.5);opacity:0}}
+
+  /* ── SCREENS ── */
+  .screen{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:6px;transition:opacity .3s;z-index:10}
+  .screen.hidden{opacity:0;pointer-events:none}
+
+  /* Menu */
+  #menuScreen{background:rgba(4,4,18,.9)}
+  .menuTitle{font-size:clamp(1.8rem,8vw,3rem);font-weight:900;color:#fff;text-align:center;text-shadow:0 0 30px #ff6b35,0 0 60px #ff6b35;line-height:1.1;margin-bottom:4px}
+  .menuSub{font-size:clamp(.45rem,2vw,.6rem);color:#555;letter-spacing:.4em;margin-bottom:20px}
+  .totalCoins{font-size:clamp(.5rem,2.2vw,.65rem);color:#ffd700;letter-spacing:.2em;margin-bottom:22px;text-shadow:0 0 8px #ffd700}
+  .levelGrid{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-bottom:18px;max-width:320px}
+  .lvlBtn{background:transparent;border:2px solid #333;color:#777;font-family:'Orbitron',sans-serif;font-size:clamp(.45rem,2vw,.6rem);font-weight:700;letter-spacing:.1em;padding:8px 14px;cursor:pointer;border-radius:4px;transition:all .15s;-webkit-appearance:none;touch-action:manipulation;min-width:85px;text-align:center}
+  .lvlBtn.unlocked{border-color:var(--c);color:var(--c);box-shadow:0 0 12px color-mix(in srgb,var(--c) 30%,transparent)}
+  .lvlBtn.unlocked:active{background:var(--c);color:#07071a}
+  .lvlBtn .stars{font-size:.7em;display:block;margin-top:2px;letter-spacing:0}
+
+  /* Playing HUD coins */
+  #coinDisplay{font-size:clamp(.5rem,2.2vw,.65rem);color:#ffd700;text-shadow:0 0 8px #ffd700}
+
+  /* Death / Win */
+  #deathScreen{background:rgba(4,4,18,.88)}
+  #winScreen{background:rgba(4,18,4,.88)}
+  .screenTitle{font-size:clamp(1.4rem,6vw,2.4rem);font-weight:900;text-align:center;line-height:1.1;margin-bottom:6px}
+  .screenSub{font-size:clamp(.5rem,2.2vw,.65rem);letter-spacing:.25em;margin-bottom:18px;text-align:center}
+  .statsRow{display:flex;gap:16px;margin-bottom:22px}
+  .stat{text-align:center}
+  .stat .val{font-size:clamp(.9rem,4vw,1.4rem);font-weight:900;display:block}
+  .stat .lbl{font-size:clamp(.38rem,1.6vw,.5rem);color:#666;letter-spacing:.15em}
+  .bigBtn{background:transparent;border:2px solid;font-family:'Orbitron',sans-serif;font-size:clamp(.6rem,2.8vw,.85rem);font-weight:700;letter-spacing:.2em;padding:clamp(9px,2.5vw,14px) clamp(20px,7vw,40px);cursor:pointer;border-radius:3px;transition:all .15s;-webkit-appearance:none;touch-action:manipulation;margin:4px}
+  .bigBtn.orange{border-color:#ff6b35;color:#ff6b35}
+  .bigBtn.orange:active{background:#ff6b35;color:#07071a}
+  .bigBtn.green{border-color:#44ff88;color:#44ff88}
+  .bigBtn.green:active{background:#44ff88;color:#07071a}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="hud">
+    <div id="levelName">-</div>
+    <div style="display:flex;gap:12px;align-items:center">
+      <div id="coinDisplay">🪙 0</div>
+      <div id="pct">0%</div>
+    </div>
+  </div>
+  <div id="canvasWrap">
+    <canvas id="c"></canvas>
+    <div id="tapZone"></div>
+
+    <!-- MENU -->
+    <div class="screen" id="menuScreen">
+      <div class="menuTitle">GEOMETRY<br>DASH</div>
+      <div class="menuSub">BROWSER EDITION</div>
+      <div class="totalCoins" id="totalCoinsDisplay">🪙 0 PIÈCES</div>
+      <div class="levelGrid" id="levelGrid"></div>
+    </div>
+
+    <!-- DEATH -->
+    <div class="screen hidden" id="deathScreen">
+      <div class="screenTitle" style="color:#ff4466;text-shadow:0 0 20px #ff4466">MORT !</div>
+      <div class="screenSub" id="deathMsg" style="color:#ff4466">-</div>
+      <div class="statsRow">
+        <div class="stat"><span class="val" style="color:#ffd700" id="deathPct">0%</span><span class="lbl">ATTEINT</span></div>
+        <div class="stat"><span class="val" style="color:#ffd700" id="deathCoins">🪙 0</span><span class="lbl">PIÈCES</span></div>
+        <div class="stat"><span class="val" style="color:#aaa" id="deathBest">0%</span><span class="lbl">MEILLEUR</span></div>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;justify-content:center">
+        <button class="bigBtn orange" id="retryBtn">↺ RÉESSAYER</button>
+        <button class="bigBtn orange" id="deathMenuBtn">☰ MENU</button>
+      </div>
+    </div>
+
+    <!-- WIN -->
+    <div class="screen hidden" id="winScreen">
+      <div class="screenTitle" style="color:#44ff88;text-shadow:0 0 20px #44ff88">NIVEAU<br>TERMINÉ !</div>
+      <div class="screenSub" id="winLevelName" style="color:#44ff88">-</div>
+      <div class="statsRow">
+        <div class="stat"><span class="val" style="color:#ffd700" id="winCoins">🪙 0</span><span class="lbl">PIÈCES</span></div>
+        <div class="stat"><span class="val" style="color:#aaa" id="winStars">⭐</span><span class="lbl">ÉTOILES</span></div>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;justify-content:center">
+        <button class="bigBtn green" id="nextBtn">▶ SUIVANT</button>
+        <button class="bigBtn orange" id="winMenuBtn">☰ MENU</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════
+//  CANVAS
+// ═══════════════════════════════════════════════════
+const canvas = document.getElementById('c');
+const ctx    = canvas.getContext('2d');
+const W = 700, H = 280;
+canvas.width = W; canvas.height = H;
+
+// ═══════════════════════════════════════════════════
+//  DOM
+// ═══════════════════════════════════════════════════
+const tapZone         = document.getElementById('tapZone');
+const levelNameEl     = document.getElementById('levelName');
+const pctEl           = document.getElementById('pct');
+const coinDisplayEl   = document.getElementById('coinDisplay');
+const totalCoinsEl    = document.getElementById('totalCoinsDisplay');
+const levelGridEl     = document.getElementById('levelGrid');
+
+const menuScreen  = document.getElementById('menuScreen');
+const deathScreen = document.getElementById('deathScreen');
+const winScreen   = document.getElementById('winScreen');
+
+const deathMsgEl   = document.getElementById('deathMsg');
+const deathPctEl   = document.getElementById('deathPct');
+const deathCoinsEl = document.getElementById('deathCoins');
+const deathBestEl  = document.getElementById('deathBest');
+const winCoinsEl   = document.getElementById('winCoins');
+const winStarsEl   = document.getElementById('winStars');
+const winLevelEl   = document.getElementById('winLevelName');
+
+// ═══════════════════════════════════════════════════
+//  CONSTANTS
+// ═══════════════════════════════════════════════════
+const GROUND_Y  = 210;
+const CUBE_SIZE = 38;
+const GRAVITY   = 0.72;
+const JUMP_VY   = -13.2;
+
+// ═══════════════════════════════════════════════════
+//  LEVELS
+//  type: S=spike, B=block(38h), T=tallBlock(76h), C=coin
+//  sky: gradient colors [top, bottom]
+//  groundColor, lineColor, lvlColor (accent)
+// ═══════════════════════════════════════════════════
+const LEVELS = [
+  {
+    id: 0,
+    name: 'STEREO MADNESS',
+    speedMult: 1.0,
+    endX: 6500,
+    sky: ['#05050f','#121232'],
+    groundColor: ['#191940','#0a0a20'],
+    lineColor: 'rgba(50,50,110,0.5)',
+    groundGlow: '#5599ff',
+    lvlColor: '#ff6b35',
+    obstacleColor: '#ff1133',
+    blockColor: ['#1c3a70','#0c1e3c'],
+    blockBorder: '#4499ff',
+    patterns: [
+      ['S',700],['S',1000],['S',1300],
+      ['B',1600],['S',1900],
+      ['C',2050],['S',2150],['S',2200],
+      ['T',2500],['C',2620],
+      ['S',2800],['S',3050],['S',3100],
+      ['B',3400],['C',3500],['S',3700],
+      ['S',3950],['S',4000],
+      ['T',4300],['C',4420],['S',4600],
+      ['B',4900],['S',5000],
+      ['C',5150],['S',5300],['S',5350],
+      ['T',5650],['C',5770],
+      ['S',5950],['S',6000],['S',6050],
+    ],
+  },
+  {
+    id: 1,
+    name: 'BACK ON TRACK',
+    speedMult: 1.15,
+    endX: 7000,
+    sky: ['#020810','#0a1825'],
+    groundColor: ['#0d2040','#050e20'],
+    lineColor: 'rgba(20,80,120,0.5)',
+    groundGlow: '#00aaff',
+    lvlColor: '#00ccff',
+    obstacleColor: '#0088ff',
+    blockColor: ['#003366','#001133'],
+    blockBorder: '#00aaff',
+    patterns: [
+      ['S',700],['S',950],
+      ['B',1200],['C',1300],['S',1500],
+      ['S',1750],['S',1800],
+      ['T',2100],['C',2220],['S',2400],
+      ['S',2650],['B',2900],
+      ['C',3050],['S',3200],['S',3250],['S',3300],
+      ['T',3600],['C',3720],['S',3950],
+      ['B',4200],['S',4350],
+      ['C',4500],['S',4650],['S',4700],
+      ['T',5000],['C',5120],['S',5300],
+      ['B',5550],['S',5700],
+      ['C',5850],['S',6000],['S',6050],['S',6100],
+      ['T',6400],['C',6520],
+    ],
+  },
+  {
+    id: 2,
+    name: 'POLARGEIST',
+    speedMult: 1.3,
+    endX: 7500,
+    sky: ['#080008','#1a0028'],
+    groundColor: ['#200035','#0e0018'],
+    lineColor: 'rgba(100,20,150,0.5)',
+    groundGlow: '#cc44ff',
+    lvlColor: '#dd44ff',
+    obstacleColor: '#aa00ff',
+    blockColor: ['#3a0060','#1a0030'],
+    blockBorder: '#cc44ff',
+    patterns: [
+      ['S',650],['S',870],['S',1090],
+      ['B',1350],['C',1450],
+      ['S',1650],['S',1700],['S',1750],
+      ['T',2050],['C',2170],
+      ['S',2380],['B',2600],['S',2750],
+      ['C',2900],['S',3050],['S',3100],['S',3150],
+      ['T',3450],['B',3500],['C',3620],
+      ['S',3820],['S',3870],
+      ['T',4120],['C',4240],['S',4440],
+      ['S',4690],['S',4740],['S',4790],
+      ['B',5050],['T',5090],['C',5220],
+      ['S',5470],['S',5520],
+      ['T',5780],['C',5900],
+      ['S',6100],['S',6150],['S',6200],['S',6250],
+      ['B',6520],['C',6640],['T',6700],
+    ],
+  },
+  {
+    id: 3,
+    name: 'DRY OUT',
+    speedMult: 1.5,
+    endX: 8000,
+    sky: ['#100800','#251500'],
+    groundColor: ['#2a1500','#120800'],
+    lineColor: 'rgba(120,60,10,0.5)',
+    groundGlow: '#ff8800',
+    lvlColor: '#ff8800',
+    obstacleColor: '#ff5500',
+    blockColor: ['#4a2000','#221000'],
+    blockBorder: '#ff8800',
+    patterns: [
+      ['S',600],['S',800],['S',1000],['S',1050],
+      ['B',1300],['C',1400],
+      ['S',1600],['S',1650],['S',1700],
+      ['T',1970],['C',2090],
+      ['B',2310],['S',2460],['S',2510],
+      ['C',2660],['S',2810],['S',2860],['S',2910],
+      ['T',3160],['T',3200],['C',3330],
+      ['S',3540],['S',3590],
+      ['B',3840],['C',3960],['S',4100],
+      ['S',4340],['S',4390],['S',4440],['S',4490],
+      ['T',4750],['C',4870],
+      ['B',5100],['S',5250],['S',5300],
+      ['C',5460],['T',5700],['S',5850],
+      ['S',6080],['S',6130],['S',6180],
+      ['B',6440],['T',6480],['C',6610],
+      ['S',6820],['S',6870],['S',6920],['S',6970],
+    ],
+  },
+];
+
+// ═══════════════════════════════════════════════════
+//  SAVE DATA
+// ═══════════════════════════════════════════════════
+let saveData = { totalCoins: 0, levels: {} };
+try {
+  const s = localStorage.getItem('gdSave');
+  if (s) saveData = JSON.parse(s);
+} catch(e) {}
+
+function save() {
+  try { localStorage.setItem('gdSave', JSON.stringify(saveData)); } catch(e) {}
+}
+
+function getLevelSave(id) {
+  if (!saveData.levels[id]) saveData.levels[id] = { best: 0, coins: 0, stars: 0 };
+  return saveData.levels[id];
+}
+
+// ═══════════════════════════════════════════════════
+//  GAME STATE
+// ═══════════════════════════════════════════════════
+let gameState = 'menu'; // menu | playing | dead | win
+let currentLevelIdx = 0;
+let currentLevel = LEVELS[0];
+
+const SPEED_BASE = 5.2;
+let camX   = 0;
+let speed  = SPEED_BASE;
+let frame  = 0;
+let percent = 0;
+let coinsThisRun = 0;
+
+let player = {
+  wx: 120, y: GROUND_Y - CUBE_SIZE,
+  vy: 0, grounded: true,
+  rotation: 0, dead: false,
+};
+let obstacles  = [];
+let coins      = [];
+let trail      = [];
+let dustParts  = [];
+let stars      = generateStars();
+let screenShake = 0;
+
+function generateStars() {
+  return Array.from({length:70}, () => ({
+    x: Math.random() * W,
+    y: Math.random() * (GROUND_Y - 10),
+    r: Math.random() * 1.3 + 0.2,
+    spd: Math.random() * 0.4 + 0.1,
+    a: Math.random() * 0.6 + 0.1,
+  }));
+}
+
+// ═══════════════════════════════════════════════════
+//  BUILD LEVEL
+// ═══════════════════════════════════════════════════
+function buildLevel(lvl) {
+  obstacles = [];
+  coins     = [];
+  for (const [type, wx] of lvl.patterns) {
+    if (type === 'S') obstacles.push({ type:'spike', wx, h:34 });
+    else if (type === 'B') obstacles.push({ type:'block', wx, bh:38 });
+    else if (type === 'T') obstacles.push({ type:'block', wx, bh:76 });
+    else if (type === 'C') coins.push({ wx, collected: false });
+  }
+}
+
+// ═══════════════════════════════════════════════════
+//  INIT GAME
+// ═══════════════════════════════════════════════════
+function initGame(lvlIdx) {
+  currentLevelIdx = lvlIdx;
+  currentLevel    = LEVELS[lvlIdx];
+  camX = 0; frame = 0; percent = 0; coinsThisRun = 0;
+  speed = SPEED_BASE * currentLevel.speedMult;
+  player = {
+    wx: 120, y: GROUND_Y - CUBE_SIZE,
+    vy: 0, grounded: true,
+    rotation: 0, dead: false,
+  };
+  buildLevel(currentLevel);
+  trail = []; dustParts = [];
+  stars = generateStars();
+  screenShake = 0;
+  levelNameEl.textContent = currentLevel.name;
+  document.documentElement.style.setProperty('--lvlColor', currentLevel.lvlColor);
+  coinDisplayEl.textContent = '🪙 0';
+  pctEl.textContent = '0%';
+}
+
+// ═══════════════════════════════════════════════════
+//  PHYSICS
+// ═══════════════════════════════════════════════════
+function wx2sx(wx) { return wx - camX; }
+
+function tryJump() {
+  if (!player.dead && player.grounded) {
+    player.vy = JUMP_VY;
+    player.grounded = false;
+    spawnDust(false);
+  }
+}
+
+function spawnDust(isDeath) {
+  const sx = wx2sx(player.wx) + CUBE_SIZE / 2;
+  const count = isDeath ? 24 : 7;
+  for (let i = 0; i < count; i++) {
+    const angle = isDeath ? (Math.PI * 2 * i / count + Math.random() * 0.3) : 0;
+    const spd   = isDeath ? (2.5 + Math.random() * 4.5) : 0;
+    dustParts.push({
+      x: sx + (isDeath ? 0 : (Math.random()-0.5)*18),
+      y: isDeath ? player.y + CUBE_SIZE/2 : GROUND_Y,
+      vx: isDeath ? Math.cos(angle)*spd : (Math.random()-0.5)*3,
+      vy: isDeath ? Math.sin(angle)*spd : -(Math.random()*2.5+0.5),
+      life: isDeath ? 55 : 22,
+      maxLife: isDeath ? 55 : 22,
+      r: Math.random() * (isDeath ? 7 : 4) + 2,
+      death: isDeath,
+      color: isDeath ? currentLevel.lvlColor : 'rgba(255,190,100,0.8)',
+    });
+  }
+}
+
+// ═══════════════════════════════════════════════════
+//  UPDATE
+// ═══════════════════════════════════════════════════
+function update() {
+  frame++;
+
+  // Camera
+  camX = player.wx - 120;
+
+  // Gravity
+  player.vy += GRAVITY;
+  player.y  += player.vy;
+
+  // Ground
+  if (player.y >= GROUND_Y - CUBE_SIZE) {
+    player.y = GROUND_Y - CUBE_SIZE;
+    player.vy = 0;
+    player.grounded = true;
+  } else {
+    player.grounded = false;
+  }
+
+  // Move forward
+  player.wx += speed;
+
+  // Rotation
+  const targetRot = Math.round(player.rotation / 90) * 90;
+  if (player.grounded) {
+    player.rotation += (targetRot - player.rotation) * 0.3 + speed * 1.4;
+  } else {
+    player.rotation += speed * 2.8;
+  }
+
+  // Trail
+  trail.push({ x: wx2sx(player.wx) + CUBE_SIZE/2, y: player.y + CUBE_SIZE/2, rot: player.rotation });
+  if (trail.length > 12) trail.shift();
+
+  // Progress
+  const totalTravel = currentLevel.endX - 120;
+  percent = Math.min(100, Math.max(0, Math.round(((player.wx - 120) / totalTravel) * 100)));
+  pctEl.textContent = percent + '%';
+
+  // Win
+  if (player.wx >= currentLevel.endX) { win(); return; }
+
+  // ── Coin collection ──
+  for (const coin of coins) {
+    if (coin.collected) continue;
+    const csx = coin.wx - camX;
+    const px  = wx2sx(player.wx);
+    const coinY = GROUND_Y - 70;
+    if (px + CUBE_SIZE > csx - 12 && px < csx + 12 &&
+        player.y < coinY + 12 && player.y + CUBE_SIZE > coinY - 12) {
+      coin.collected = true;
+      coinsThisRun++;
+      coinDisplayEl.textContent = '🪙 ' + coinsThisRun;
+      // Coin burst
+      for (let i = 0; i < 8; i++) {
+        const a = Math.PI * 2 * i / 8;
+        dustParts.push({
+          x: csx, y: coinY,
+          vx: Math.cos(a) * 2.5, vy: Math.sin(a) * 2.5,
+          life: 25, maxLife: 25, r: 4, death: false,
+          color: '#ffd700',
+        });
+      }
+    }
+  }
+
+  // ── Obstacle collision ──
+  for (const ob of obstacles) {
+    const osx = ob.wx - camX;
+    if (osx > W + 60 || osx + 80 < -10) continue;
+    const px = wx2sx(player.wx), py = player.y;
+
+    if (ob.type === 'spike') {
+      const spikeTop = GROUND_Y - ob.h;
+      if (px + CUBE_SIZE - 6 > osx + 5 &&
+          px + 6 < osx + 34 - 5 &&
+          py + CUBE_SIZE > spikeTop + 6) {
+        die(); return;
+      }
+    } else if (ob.type === 'block') {
+      const by2 = GROUND_Y - ob.bh, bw = 38;
+      if (px + CUBE_SIZE > osx + 2 && px < osx + bw - 2 &&
+          py + CUBE_SIZE > by2 && py < by2 + ob.bh) {
+        if (player.vy >= 0 && py + CUBE_SIZE - player.vy <= by2 + 5) {
+          player.y = by2 - CUBE_SIZE;
+          player.vy = 0;
+          player.grounded = true;
+        } else { die(); return; }
+      }
+    }
+  }
+
+  // ── Particles ──
+  for (let i = dustParts.length - 1; i >= 0; i--) {
+    const p = dustParts[i];
+    p.x += p.vx; p.y += p.vy;
+    p.vy += p.death ? 0.2 : 0.06;
+    p.vx *= 0.97;
+    p.life--;
+    if (p.life <= 0) dustParts.splice(i, 1);
+  }
+
+  // ── Stars ──
+  for (const s of stars) {
+    s.x -= s.spd * (speed / SPEED_BASE);
+    if (s.x < 0) { s.x = W; s.y = Math.random() * (GROUND_Y - 10); }
+  }
+
+  // Screen shake decay
+  if (screenShake > 0) screenShake *= 0.7;
+}
+
+// ═══════════════════════════════════════════════════
+//  DIE / WIN
+// ═══════════════════════════════════════════════════
+function die() {
+  if (player.dead) return;
+  player.dead = true;
+  gameState = 'dead';
+  screenShake = 10;
+  spawnDust(true);
+
+  const ls = getLevelSave(currentLevelIdx);
+  if (percent > ls.best) ls.best = percent;
+  save();
+
+  setTimeout(() => {
+    const msgs = ['RÉESSAIE !','PRESQUE...','SI PROCHE !','T\'Y ES PRESQUE !'];
+    deathMsgEl.textContent  = percent < 20 ? msgs[0] : percent < 50 ? msgs[1] : percent < 85 ? msgs[2] : msgs[3];
+    deathPctEl.textContent  = percent + '%';
+    deathCoinsEl.textContent = '🪙 ' + coinsThisRun;
+    deathBestEl.textContent  = ls.best + '%';
+    showScreen(deathScreen);
+  }, 700);
+}
+
+function win() {
+  gameState = 'win';
+  spawnDust(false);
+
+  const ls = getLevelSave(currentLevelIdx);
+  ls.best = 100;
+  const oldCoins = ls.coins || 0;
+  const newCoins = Math.max(oldCoins, coinsThisRun);
+  ls.coins = newCoins;
+
+  // Stars: 1=finish, 2=3coins, 3=allCoins
+  const maxCoins = currentLevel.patterns.filter(p => p[0]==='C').length;
+  let stars = 1;
+  if (coinsThisRun >= Math.ceil(maxCoins * 0.5)) stars = 2;
+  if (coinsThisRun >= maxCoins) stars = 3;
+  ls.stars = Math.max(ls.stars || 0, stars);
+
+  // Add coins to total only new ones
+  const gained = Math.max(0, coinsThisRun - oldCoins);
+  saveData.totalCoins = (saveData.totalCoins || 0) + gained;
+  save();
+
+  setTimeout(() => {
+    winLevelEl.textContent  = currentLevel.name;
+    winCoinsEl.textContent  = '🪙 ' + coinsThisRun + ' / ' + maxCoins;
+    winStarsEl.textContent  = '⭐'.repeat(ls.stars) + '☆'.repeat(3 - ls.stars);
+    const nextBtn = document.getElementById('nextBtn');
+    nextBtn.style.display = currentLevelIdx < LEVELS.length - 1 ? '' : 'none';
+    showScreen(winScreen);
+  }, 500);
+}
+
+// ═══════════════════════════════════════════════════
+//  SCREENS
+// ═══════════════════════════════════════════════════
+function showScreen(el) {
+  [menuScreen, deathScreen, winScreen].forEach(s => s.classList.add('hidden'));
+  if (el) el.classList.remove('hidden');
+}
+
+function showMenu() {
+  gameState = 'menu';
+  totalCoinsEl.textContent = '🪙 ' + (saveData.totalCoins || 0) + ' PIÈCES';
+  buildLevelGrid();
+  showScreen(menuScreen);
+}
+
+function buildLevelGrid() {
+  levelGridEl.innerHTML = '';
+  LEVELS.forEach((lvl, idx) => {
+    const ls = getLevelSave(idx);
+    const unlocked = idx === 0 || (getLevelSave(idx-1).best >= 100);
+    const btn = document.createElement('button');
+    btn.className = 'lvlBtn' + (unlocked ? ' unlocked' : '');
+    btn.style.setProperty('--c', lvl.lvlColor);
+    const starsStr = unlocked ? (ls.stars ? '⭐'.repeat(ls.stars)+'☆'.repeat(3-ls.stars) : '☆☆☆') : '🔒';
+    btn.innerHTML = `${lvl.name.split(' ').slice(0,2).join('<br>')}<span class="stars">${starsStr}</span>`;
+    if (unlocked) {
+      btn.addEventListener('click', () => startLevel(idx));
+      btn.addEventListener('touchend', e => { e.preventDefault(); startLevel(idx); }, {passive:false});
+    }
+    levelGridEl.appendChild(btn);
+  });
+}
+
+function startLevel(idx) {
+  showScreen(null);
+  initGame(idx);
+  gameState = 'playing';
+}
+
+// ═══════════════════════════════════════════════════
+//  RENDER
+// ═══════════════════════════════════════════════════
+function drawSky() {
+  const [top, bot] = currentLevel.sky;
+  const g = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
+  g.addColorStop(0, top);
+  g.addColorStop(1, bot);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, GROUND_Y);
+}
+
+function drawStars() {
+  for (const s of stars) {
+    const tw = 0.5 + 0.5 * Math.sin(frame * 0.04 + s.x * 0.1);
+    ctx.globalAlpha = s.a * tw;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawMountains() {
+  const layers = [
+    {col:'rgba(255,255,255,0.03)', amps:[35,22,15], freq:[.012,.025,.038], par:.1},
+    {col:'rgba(255,255,255,0.04)', amps:[24,15,10], freq:[.015,.028,.042], par:.2},
+    {col:'rgba(255,255,255,0.05)', amps:[16,10,6],  freq:[.018,.032,.048], par:.35},
+  ];
+  for (const L of layers) {
+    const off = camX * L.par;
+    ctx.fillStyle = L.col;
+    ctx.beginPath();
+    ctx.moveTo(0, GROUND_Y);
+    for (let x = 0; x <= W; x += 3) {
+      let y = GROUND_Y - 10;
+      for (let k = 0; k < L.amps.length; k++) {
+        y -= L.amps[k] * Math.sin((x + off) * L.freq[k] + k * 2.1);
+      }
+      ctx.lineTo(x, y);
+    }
+    ctx.lineTo(W, GROUND_Y);
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+
+function drawGround() {
+  const [c1, c2] = currentLevel.groundColor;
+  const gg = ctx.createLinearGradient(0, GROUND_Y, 0, H);
+  gg.addColorStop(0, c1);
+  gg.addColorStop(1, c2);
+  ctx.fillStyle = gg;
+  ctx.fillRect(0, GROUND_Y, W, H - GROUND_Y);
+
+  ctx.shadowColor = currentLevel.groundGlow;
+  ctx.shadowBlur  = 12;
+  ctx.fillStyle   = currentLevel.groundGlow;
+  ctx.fillRect(0, GROUND_Y, W, 2);
+  ctx.shadowBlur  = 0;
+
+  const gs = 38;
+  const goff = ((camX % gs) + gs) % gs;
+  ctx.strokeStyle = currentLevel.lineColor;
+  ctx.lineWidth = 1;
+  for (let x = -goff; x < W + gs; x += gs) {
+    ctx.beginPath(); ctx.moveTo(x, GROUND_Y); ctx.lineTo(x, H); ctx.stroke();
+  }
+  for (let y = GROUND_Y; y <= H; y += gs) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+  }
+}
+
+function drawCoins() {
+  for (const coin of coins) {
+    if (coin.collected) continue;
+    const csx = coin.wx - camX;
+    if (csx > W + 20 || csx < -20) continue;
+    const coinY = GROUND_Y - 70;
+    const pulse = 1 + 0.15 * Math.sin(frame * 0.08 + coin.wx * 0.01);
+
+    ctx.save();
+    ctx.translate(csx, coinY);
+    ctx.scale(pulse, pulse);
+    ctx.shadowColor = '#ffd700';
+    ctx.shadowBlur  = 14;
+    ctx.fillStyle   = '#ffd700';
+    ctx.beginPath();
+    ctx.arc(0, 0, 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffaa00';
+    ctx.beginPath();
+    ctx.arc(-2, -2, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.6)';
+    ctx.beginPath();
+    ctx.arc(-3, -3, 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.restore();
+  }
+}
+
+function drawObstacles() {
+  const lvl = currentLevel;
+  for (const ob of obstacles) {
+    const osx = ob.wx - camX;
+    if (osx > W + 60 || osx + 80 < -10) continue;
+
+    if (ob.type === 'spike') {
+      const tw = 34, th = ob.h;
+      ctx.shadowColor = lvl.obstacleColor;
+      ctx.shadowBlur  = 16;
+      const sg = ctx.createLinearGradient(osx, GROUND_Y - th, osx, GROUND_Y);
+      sg.addColorStop(0, lvl.obstacleColor);
+      sg.addColorStop(1, lvl.obstacleColor + '88');
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.moveTo(osx, GROUND_Y);
+      ctx.lineTo(osx + tw/2, GROUND_Y - th);
+      ctx.lineTo(osx + tw, GROUND_Y);
+      ctx.closePath(); ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle  = 'rgba(255,255,255,0.2)';
+      ctx.beginPath();
+      ctx.moveTo(osx + tw*0.3, GROUND_Y - 4);
+      ctx.lineTo(osx + tw/2, GROUND_Y - th*0.62);
+      ctx.lineTo(osx + tw*0.7, GROUND_Y - 4);
+      ctx.closePath(); ctx.fill();
+
+    } else if (ob.type === 'block') {
+      const bx = osx, by2 = GROUND_Y - ob.bh, bw = 38;
+      ctx.shadowColor = lvl.blockBorder;
+      ctx.shadowBlur  = 14;
+      const bg = ctx.createLinearGradient(bx, by2, bx+bw, by2+ob.bh);
+      bg.addColorStop(0, lvl.blockColor[0]);
+      bg.addColorStop(1, lvl.blockColor[1]);
+      ctx.fillStyle = bg;
+      ctx.fillRect(bx, by2, bw, ob.bh);
+      ctx.strokeStyle = lvl.blockBorder;
+      ctx.lineWidth   = 2;
+      ctx.strokeRect(bx+1, by2+1, bw-2, ob.bh-2);
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(bx+4, by2+4); ctx.lineTo(bx+bw-4, by2+ob.bh-4); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(bx+bw-4, by2+4); ctx.lineTo(bx+4, by2+ob.bh-4); ctx.stroke();
+    }
+  }
+  ctx.shadowBlur = 0;
+}
+
+function drawTrail() {
+  for (let i = 0; i < trail.length; i++) {
+    const t = trail[i];
+    const ratio = (i + 1) / trail.length;
+    const size  = CUBE_SIZE * 0.46 * ratio;
+    ctx.save();
+    ctx.translate(t.x, t.y);
+    ctx.rotate(t.rot * Math.PI / 180);
+    ctx.globalAlpha = ratio * 0.5;
+    ctx.fillStyle   = currentLevel.lvlColor;
+    ctx.shadowColor = currentLevel.lvlColor;
+    ctx.shadowBlur  = 8;
+    ctx.fillRect(-size/2, -size/2, size, size);
+    ctx.restore();
+  }
+  ctx.globalAlpha = 1; ctx.shadowBlur = 0;
+}
+
+function drawPlayer() {
+  if (player.dead) return;
+  const sx = wx2sx(player.wx);
+  const cx = sx + CUBE_SIZE/2, cy = player.y + CUBE_SIZE/2;
+  const half = CUBE_SIZE / 2;
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(player.rotation * Math.PI / 180);
+
+  // Halo
+  const halo = ctx.createRadialGradient(0,0,half*0.3,0,0,half*2.2);
+  halo.addColorStop(0, currentLevel.lvlColor + '44');
+  halo.addColorStop(1, currentLevel.lvlColor + '00');
+  ctx.fillStyle = halo;
+  ctx.fillRect(-half*2.2,-half*2.2,half*4.4,half*4.4);
+
+  // Cube
+  ctx.shadowColor = currentLevel.lvlColor;
+  ctx.shadowBlur  = 18;
+  const cg = ctx.createLinearGradient(-half,-half,half,half);
+  cg.addColorStop(0, currentLevel.lvlColor + 'ff');
+  cg.addColorStop(1, currentLevel.lvlColor + 'aa');
+  ctx.fillStyle = cg;
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(-half,-half,CUBE_SIZE,CUBE_SIZE,3);
+  else ctx.rect(-half,-half,CUBE_SIZE,CUBE_SIZE);
+  ctx.fill();
+
+  ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  // Inner
+  const inner = CUBE_SIZE * 0.44;
+  ctx.fillStyle = '#fff8f0';
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(-inner/2,-inner/2,inner,inner,2);
+  else ctx.rect(-inner/2,-inner/2,inner,inner);
+  ctx.fill();
+
+  const mini = CUBE_SIZE * 0.2;
+  ctx.fillStyle = currentLevel.lvlColor;
+  ctx.fillRect(-mini/2,-mini/2,mini,mini);
+
+  const dc = CUBE_SIZE * 0.29;
+  ctx.fillStyle = 'rgba(255,255,255,0.5)';
+  for (const [ddx,ddy] of [[-dc,-dc],[dc,-dc],[-dc,dc],[dc,dc]]) {
+    ctx.beginPath(); ctx.arc(ddx,ddy,2,0,Math.PI*2); ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+function drawDust() {
+  for (const p of dustParts) {
+    const ratio = p.life / p.maxLife;
+    ctx.globalAlpha = ratio * 0.85;
+    ctx.fillStyle   = p.color || 'rgba(255,190,100,0.8)';
+    ctx.shadowColor = p.color || '#ff5522';
+    ctx.shadowBlur  = p.death ? 10 : 4;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, Math.max(p.r * ratio, 0.5), 0, Math.PI*2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1; ctx.shadowBlur = 0;
+}
+
+function drawProgressBar() {
+  const bx=10, by=H-14, bw=W-20, bh=6;
+  ctx.fillStyle = 'rgba(255,255,255,0.07)';
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(bx,by,bw,bh,3);
+  else ctx.rect(bx,by,bw,bh);
+  ctx.fill();
+
+  const prog = bw * (percent / 100);
+  if (prog > 1) {
+    const pg = ctx.createLinearGradient(bx,0,bx+prog,0);
+    pg.addColorStop(0, currentLevel.lvlColor);
+    pg.addColorStop(1, '#ffd700');
+    ctx.fillStyle   = pg;
+    ctx.shadowColor = currentLevel.lvlColor;
+    ctx.shadowBlur  = 8;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(bx,by,prog,bh,3);
+    else ctx.rect(bx,by,prog,bh);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    const mx = bx + prog;
+    ctx.fillStyle   = '#fff';
+    ctx.shadowColor = '#fff';
+    ctx.shadowBlur  = 4;
+    ctx.beginPath();
+    ctx.moveTo(mx, by-3);
+    ctx.lineTo(mx+5, by+bh/2);
+    ctx.lineTo(mx, by+bh+3);
+    ctx.lineTo(mx-5, by+bh/2);
+    ctx.closePath(); ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+}
+
+function render() {
+  ctx.save();
+  if (screenShake > 0.5) {
+    ctx.translate(
+      (Math.random()-0.5)*screenShake,
+      (Math.random()-0.5)*screenShake
+    );
+  }
+  ctx.clearRect(-10,-10,W+20,H+20);
+  drawSky();
+  drawStars();
+  drawMountains();
+  drawGround();
+  drawCoins();
+  drawObstacles();
+  drawTrail();
+  drawDust();
+  drawPlayer();
+  drawProgressBar();
+  ctx.restore();
+}
+
+// ═══════════════════════════════════════════════════
+//  LOOP
+// ═══════════════════════════════════════════════════
+function loop() {
+  if (gameState === 'playing') update();
+  render();
+  requestAnimationFrame(loop);
+}
+loop();
+
+// ═══════════════════════════════════════════════════
+//  BUTTONS
+// ═══════════════════════════════════════════════════
+document.getElementById('retryBtn').addEventListener('click', () => {
+  showScreen(null); startLevel(currentLevelIdx);
+});
+document.getElementById('retryBtn').addEventListener('touchend', e => {
+  e.preventDefault(); showScreen(null); startLevel(currentLevelIdx);
+}, {passive:false});
+
+document.getElementById('deathMenuBtn').addEventListener('click', showMenu);
+document.getElementById('deathMenuBtn').addEventListener('touchend', e => { e.preventDefault(); showMenu(); }, {passive:false});
+
+document.getElementById('nextBtn').addEventListener('click', () => {
+  if (currentLevelIdx < LEVELS.length-1) { showScreen(null); startLevel(currentLevelIdx+1); }
+});
+document.getElementById('nextBtn').addEventListener('touchend', e => {
+  e.preventDefault();
+  if (currentLevelIdx < LEVELS.length-1) { showScreen(null); startLevel(currentLevelIdx+1); }
+}, {passive:false});
+
+document.getElementById('winMenuBtn').addEventListener('click', showMenu);
+document.getElementById('winMenuBtn').addEventListener('touchend', e => { e.preventDefault(); showMenu(); }, {passive:false});
+
+// ═══════════════════════════════════════════════════
+//  INPUT
+// ═══════════════════════════════════════════════════
+function handleJump(e) {
+  if (e && e.cancelable) e.preventDefault();
+  if (gameState === 'playing') tryJump();
+}
+
+document.addEventListener('keydown', e => {
+  if (['Space','ArrowUp','KeyW'].includes(e.code)) { e.preventDefault(); handleJump(); }
+});
+
+tapZone.addEventListener('touchstart', e => {
+  e.preventDefault();
+  const t = e.touches[0];
+  const rect = tapZone.getBoundingClientRect();
+  const rip = document.createElement('div');
+  rip.className = 'ripple';
+  rip.style.left = (t.clientX - rect.left) + 'px';
+  rip.style.top  = (t.clientY - rect.top)  + 'px';
+  tapZone.appendChild(rip);
+  setTimeout(() => rip.remove(), 550);
+  handleJump(e);
+}, {passive:false});
+
+tapZone.addEventListener('mousedown', handleJump);
+
+// ═══════════════════════════════════════════════════
+//  SERVICE WORKER (PWA)
+// ═══════════════════════════════════════════════════
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+
+// ═══════════════════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════════════════
+showMenu();
+levelNameEl.textContent = 'GEOMETRY DASH';
+</script>
+</body>
+</html>
